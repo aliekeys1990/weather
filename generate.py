@@ -166,18 +166,22 @@ def main():
         raise SystemExit("No data from any source")
 
     os.makedirs(OUT, exist_ok=True)
-    bg = ""
+    bgimg = ""
     if os.path.exists(BACKGROUND):
         shutil.copyfile(BACKGROUND, OUT + "/bg.jpg")
-        bg = ("background:#0b1620 linear-gradient(rgba(5,12,20,.3),rgba(5,12,20,.3)),"
-              "url(bg.jpg) center top / cover no-repeat;")
+        bgimg = ("background-image:linear-gradient(rgba(5,12,20,.2),rgba(5,12,20,.2)),url(bg.jpg);"
+                 "background-size:cover;-webkit-background-size:cover;"
+                 "background-position:center center;background-repeat:no-repeat;")
+        print("Background photo found and used")
+    else:
+        print("No", BACKGROUND, "in the repository: using plain background")
     radar = ""
     if RADAR_URL:
         try:
             req = urllib.request.Request(RADAR_URL, headers=UA)
             with urllib.request.urlopen(req, timeout=20) as r, open(OUT + "/radar.jpg", "wb") as f:
                 shutil.copyfileobj(r, f)
-            radar = '<img src="radar.jpg?%d" style="max-height:260px;max-width:100%%">' % now.timestamp()
+            radar = '<img src="radar.jpg?%d" style="max-height:200px;max-width:100%%">' % now.timestamp()
         except Exception as e:
             print("Radar failed:", e)
 
@@ -194,8 +198,9 @@ def main():
 
     now_block = ""
     if cur:
-        now_block = ('<div class="big">%s&deg;</div><div class="nw">%s %s</div>'
-                     '<div class="sm">体感 %s&deg; &middot; 风速 %s 公里/小时 &middot; 湿度 %s%%</div>'
+        now_block = ('<table class="cur"><tr><td class="bigc">%s&deg;</td><td class="curd">'
+                     '<div class="nw">%s %s</div><div class="sm">体感 %s&deg;</div>'
+                     '<div class="sm">风速 %s 公里/小时 &middot; 湿度 %s%%</div></td></tr></table>'
                      % (cur["temp"], emoji(cur["word"]), zh(cur["word"]), cur["feels"], cur["wind"], cur["hum"]))
     date = "%d月%d日 %s" % (now.month, now.day, WEEK[now.weekday()])
 
@@ -208,26 +213,32 @@ def main():
 <title>%(city)s天气</title>
 <style>
 html{background:#0b1620}
-body{margin:0;padding:18px;min-height:100%%;%(bg)scolor:#fff;font-family:-apple-system,"PingFang SC","Heiti SC",Helvetica,Arial,sans-serif;text-align:center;text-shadow:0 1px 3px rgba(0,0,0,.6)}
-h1{margin:0;font-size:22px;font-weight:300;color:#cfe0ee}
-#clock{font-size:34px;font-weight:300;margin-top:2px}
-.date{font-size:18px;color:#cfe0ee}
-.big{font-size:110px;font-weight:200;line-height:1.05;margin-top:6px}
-.nw{font-size:36px}.sm{font-size:22px;color:#dbe8f2;margin-top:4px}
-table{width:100%%;border-collapse:separate;border-spacing:8px;margin-top:10px;table-layout:fixed}
-td.day{background:rgba(10,22,34,.55);border-radius:14px;padding:16px 2px}
-td.hr{background:rgba(10,22,34,.55);border-radius:12px;padding:10px 2px}
-.dn{font-size:32px;color:#dbe8f2}.ic{font-size:76px;margin:6px 0}.hi{font-size:60px;font-weight:300}
-.lo{font-size:40px;color:#b9cfdf}.w{font-size:26px;margin-top:8px}
-.lab{font-size:20px;color:#dbe8f2;margin-top:14px}
-.ht{font-size:20px;color:#dbe8f2}.hic{font-size:34px;margin:2px 0}.hv{font-size:30px}.hp{font-size:16px;color:#b9cfdf}
-.src{font-size:15px;color:#9fb6c8;margin-top:10px}
+#bg{position:fixed;top:0;left:0;right:0;bottom:0;z-index:-1;background-color:#0b1620;%(bgimg)s}
+body{margin:0;padding:10px 14px;color:#fff;font-family:-apple-system,"PingFang SC","Heiti SC",Helvetica,Arial,sans-serif;text-align:center;text-shadow:0 1px 3px rgba(0,0,0,.7);-webkit-text-size-adjust:100%%}
+table{width:100%%;border-collapse:separate;border-spacing:8px;table-layout:fixed;margin:0}
+table.hd{table-layout:auto;border-spacing:0;margin-bottom:2px}
+.hd td{padding:2px 4px}.hl{text-align:left;font-size:22px;color:#e3eef6}.hr2{text-align:right;font-size:34px;font-weight:300}
+.cur td{background:rgba(10,22,34,.6);border-radius:14px;padding:12px 8px}
+.bigc{width:34%%;font-size:100px;font-weight:200;line-height:1.05}
+.curd{text-align:left}.nw{font-size:38px}.sm{font-size:22px;color:#e3eef6;margin-top:3px}
+td.day{background:rgba(10,22,34,.6);border-radius:14px;padding:14px 2px}
+td.hr{background:rgba(10,22,34,.6);border-radius:12px;padding:8px 1px}
+.dn{font-size:34px;color:#e3eef6}.ic{font-size:76px;margin:4px 0}.hi{font-size:62px;font-weight:300}
+.lo{font-size:40px;color:#c4d6e4}.w{font-size:27px;margin-top:6px;word-wrap:break-word}
+.lab{font-size:19px;color:#e3eef6;margin-top:6px}
+.ht{font-size:19px;color:#e3eef6}.hic{font-size:34px;margin:2px 0}.hv{font-size:30px}.hp{font-size:16px;color:#c4d6e4}
+.src{font-size:14px;color:#c4d6e4;margin-top:6px}
+@media (orientation:landscape){
+body{padding:6px 14px}
+.bigc{font-size:80px}.nw{font-size:32px}.sm{font-size:20px}
+.cur td{padding:6px 8px}
+td.day{padding:8px 2px}.dn{font-size:28px}.ic{font-size:54px;margin:2px 0}.hi{font-size:50px}.lo{font-size:32px}.w{font-size:22px;margin-top:3px}
+.hic{font-size:30px}.hv{font-size:26px}
+}
 </style></head><body>
-<h1>%(city)s</h1>
-<div id="clock"></div>
-<div class="date">%(date)s</div>
+<div id="bg"></div>
+<table class="hd"><tr><td class="hl">%(city)s &middot; %(date)s</td><td class="hr2" id="clock"></td></tr></table>
 %(now)s
-<div class="lab">未来五天</div>
 <table><tr>%(rows)s</tr></table>
 %(hours)s
 %(radar)s
@@ -237,7 +248,7 @@ function t(){var d=new Date(),h=d.getHours(),m=d.getMinutes();
 document.getElementById("clock").innerHTML=(h<10?"0":"")+h+":"+(m<10?"0":"")+m;}
 t();setInterval(t,10000);
 </script>
-</body></html>""" % {"city": CITY, "bg": bg, "date": date, "now": now_block, "rows": rows,
+</body></html>""" % {"city": CITY, "bgimg": bgimg, "date": date, "now": now_block, "rows": rows,
                      "hours": htable, "radar": radar, "src": source,
                      "upd": WEEK[now.weekday()] + now.strftime(" %H:%M")}
     with open(OUT + "/index.html", "w", encoding="utf-8") as f:
