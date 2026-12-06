@@ -13,8 +13,9 @@ METSERVICE_URLS = [
     "https://www.metservice.com/publicData/localForecastauckland",
 ]
 METSERVICE_HOURLY_URLS = [
-    "https://www.metservice.com/publicData/hourlyObsAndForecastAuckland",
-    "https://www.metservice.com/publicData/webdata/towns-cities/locations/auckland/7-days",
+    "https://www.metservice.com/publicData/hourlyObsAndForecast_auckland",
+    "https://www.metservice.com/publicData/hourlyObsAndForecastauckland",
+    "https://www.metservice.com/publicData/hourlyObsAndForecast_Auckland",
 ]
 RADAR_URL = ""            # optional direct image link to a rain radar
 BACKGROUND = "background.jpg"   # optional photo in the repo; used if present
@@ -67,31 +68,32 @@ def find_days(node):
             if r: return r
     return None
 
-def time_key(d):
-    for k, v in d.items():
-        if isinstance(v, str) and len(v) >= 13 and v[:2] == "20" and "T" in v[:12]:
-            return k
+def find_forecast_hours(node):
+    """MetService hourly feed: a dict with a 'forecastData' list (dateISO, temperature, rainfall, windSpeed...)."""
+    if isinstance(node, dict):
+        f = node.get("forecastData")
+        if isinstance(f, list) and f and isinstance(f[0], dict):
+            return f
+        for v in node.values():
+            r = find_forecast_hours(v)
+            if r: return r
+    elif isinstance(node, list):
+        for v in node:
+            r = find_forecast_hours(v)
+            if r: return r
     return None
 
-def find_hours(node):
-    """Find a list of hourly dicts (each with 'temp' and an ISO time)."""
-    if isinstance(node, list):
-        if len(node) >= 6 and all(isinstance(x, dict) for x in node[:3]) \
-                and "temp" in node[0] and time_key(node[0]):
-            return node
-        for v in node:
-            r = find_hours(v)
-            if r: return r
-    elif isinstance(node, dict):
-        for v in node.values():
-            r = find_hours(v)
-            if r: return r
-    return None
+def num(x):
+    try: return float(x)
+    except Exception: return None
+
+def rain_text(mm):
+    return "无雨" if (mm is None or mm < 0.05) else "💧%.1f" % mm
 
 def open_meteo():
     url = ("https://api.open-meteo.com/v1/forecast?latitude=%s&longitude=%s"
            "&current=temperature_2m,apparent_temperature,weather_code,wind_speed_10m,relative_humidity_2m"
-           "&hourly=temperature_2m,weather_code,precipitation_probability"
+           "&hourly=temperature_2m,precipitation,wind_speed_10m"
            "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max"
            "&timezone=Pacific%%2FAuckland&forecast_days=7" % (LAT, LON))
     return get_json(url)
@@ -128,18 +130,20 @@ def main():
 
     for url in METSERVICE_HOURLY_URLS:
         try:
-            hs = find_hours(get_json(url))
+            hs = find_forecast_hours(get_json(url))
             if hs:
-                tk = time_key(hs[0])
+                floor = now.replace(minute=0, second=0, microsecond=0)
                 for d in hs:
                     try:
-                        t = datetime.fromisoformat(d[tk].replace("Z", "+00:00")).astimezone(tz)
+                        t = datetime.fromisoformat(str(d["dateISO"]).replace("Z", "+00:00")).astimezone(tz)
                     except Exception:
                         continue
-                    if t >= now.replace(minute=0, second=0, microsecond=0):
-                        hours.append({"t": t.strftime("%H:%M"), "temp": d.get("temp", ""),
-                                      "word": d.get("forecastWord") or d.get("iconType") or d.get("weatherWord") or "",
-                                      "rain": ""})
+                    if t >= floor:
+                        tmp, wnd = num(d.get("temperature")), num(d.get("windSpeed"))
+                        hours.append({"t": t.strftime("%H:%M"),
+                                      "temp": round(tmp) if tmp is not None else "-",
+                                      "rain": rain_text(num(d.get("rainfall"))),
+                                      "wind": round(wnd) if wnd is not None else "-"})
                 hours = hours[:HOURS]
                 if hours:
                     hsource = "MetService"
@@ -159,8 +163,7 @@ def main():
         for i, t in enumerate(h["time"]):
             if t >= start and len(hours) < HOURS:
                 hours.append({"t": t[11:16], "temp": round(h["temperature_2m"][i]),
-                              "word": WMO.get(h["weather_code"][i], ""),
-                              "rain": "%s%%" % h["precipitation_probability"][i]})
+                              "rain": rain_text(h["precipitation"][i]), "wind": round(h["wind_speed_10m"][i])})
         hsource = "Open-Meteo"
     if not days:
         raise SystemExit("No data from any source")
@@ -192,9 +195,10 @@ def main():
                  % (d["name"], emoji(d["word"]), d["hi"], d["lo"], zh(d["word"])))
     hrow = ""
     for h in hours:
-        hrow += ('<td class="hr"><div class="ht">%s</div><div class="hic">%s</div><div class="hv">%s&deg;</div>'
-                 '<div class="hp">%s</div></td>' % (h["t"], emoji(h["word"]), h["temp"], h["rain"] or "&nbsp;"))
-    htable = ('<div class="lab">逐小时预报（%s）</div><table><tr>%s</tr></table>' % (hsource, hrow)) if hours else ""
+        hrow += ('<td class="hr"><div class="ht">%s</div><div class="hv">%s&deg;</div>'
+                 '<div class="hp">%s</div><div class="hw">💨%s</div></td>' % (h["t"], h["temp"], h["rain"], h["wind"]))
+    htable = ('<div class="lab">逐小时预报（%s） &middot; 💧降雨量(毫米) &middot; 💨风速(公里/小时)</div>'
+              '<table><tr>%s</tr></table>' % (hsource, hrow)) if hours else ""
 
     now_block = ""
     if cur:
@@ -226,14 +230,14 @@ td.hr{background:rgba(10,22,34,.6);border-radius:12px;padding:8px 1px}
 .dn{font-size:34px;color:#e3eef6}.ic{font-size:76px;margin:4px 0}.hi{font-size:62px;font-weight:300}
 .lo{font-size:40px;color:#c4d6e4}.w{font-size:27px;margin-top:6px;word-wrap:break-word}
 .lab{font-size:19px;color:#e3eef6;margin-top:6px}
-.ht{font-size:19px;color:#e3eef6}.hic{font-size:34px;margin:2px 0}.hv{font-size:30px}.hp{font-size:16px;color:#c4d6e4}
+.ht{font-size:19px;color:#e3eef6}.hv{font-size:34px;margin:2px 0}.hp{font-size:18px}.hw{font-size:18px;color:#c4d6e4}
 .src{font-size:14px;color:#c4d6e4;margin-top:6px}
 @media (orientation:landscape){
 body{padding:6px 14px}
 .bigc{font-size:80px}.nw{font-size:32px}.sm{font-size:20px}
 .cur td{padding:6px 8px}
 td.day{padding:8px 2px}.dn{font-size:28px}.ic{font-size:54px;margin:2px 0}.hi{font-size:50px}.lo{font-size:32px}.w{font-size:22px;margin-top:3px}
-.hic{font-size:30px}.hv{font-size:26px}
+.hv{font-size:28px}
 }
 </style></head><body>
 <div id="bg"></div>
