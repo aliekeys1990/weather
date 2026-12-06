@@ -1,4 +1,4 @@
-ame: Update weather page
+name: Update weather page
 on:
   schedule:
     - cron: "*/15 * * * *"
