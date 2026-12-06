@@ -5,7 +5,7 @@ import json, os, shutil, urllib.request
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
-CITY = "Auckland"
+CITY = "奥克兰"
 LAT, LON = -36.8485, 174.7633
 # Unofficial MetService feed URLs, tried in order. Edit here if MetService changes them.
 METSERVICE_URLS = [
@@ -58,9 +58,24 @@ def open_meteo():
            "&timezone=Pacific%%2FAuckland&forecast_days=7" % (LAT, LON))
     return get_json(url)
 
+WEEK = ["周一", "周二", "周三", "周四", "周五", "周六", "周日"]
+
+ZH = [("thunder", "雷暴"), ("heavy showers", "强阵雨"), ("heavy rain", "大雨"), ("light rain", "小雨"),
+      ("freezing rain", "冻雨"), ("heavy snow", "大雪"), ("light snow", "小雪"), ("showers", "阵雨"),
+      ("shower", "阵雨"), ("drizzle", "毛毛雨"), ("rain", "雨"), ("snow", "雪"), ("hail", "冰雹"),
+      ("fog", "雾"), ("frost", "霜冻"), ("partly cloudy", "局部多云"), ("mostly clear", "大部晴朗"),
+      ("mostly fine", "大部晴朗"), ("cloudy", "多云"), ("cloud", "多云"), ("overcast", "阴天"),
+      ("windy", "大风"), ("wind", "有风"), ("fine", "晴"), ("clear", "晴"), ("sun", "晴")]
+
+def zh(text):
+    t = (text or "").lower()
+    for k, v in ZH:
+        if k in t: return v
+    return text
+
 def dayname(iso, i):
-    if i == 0: return "Today"
-    return datetime.fromisoformat(iso[:10]).strftime("%a")
+    if i == 0: return "今天"
+    return WEEK[datetime.fromisoformat(iso[:10]).weekday()]
 
 def main():
     tz = ZoneInfo("Pacific/Auckland")
@@ -83,7 +98,7 @@ def main():
                     days.append({"name": dayname(d.get("dateISO", "")[:10] or now.isoformat(), i),
                                  "word": d.get("forecastWord", ""), "hi": d.get("max", ""),
                                  "lo": d.get("min", ""), "text": d.get("forecast", "")})
-                source = "Forecast: MetService"
+                source = "预报：MetService"
                 break
         except Exception as e:
             print("MetService failed (%s): %s" % (url, e))
@@ -93,8 +108,8 @@ def main():
         for i in range(len(d["time"])):
             days.append({"name": dayname(d["time"][i], i), "word": WMO.get(d["weather_code"][i], ""),
                          "hi": round(d["temperature_2m_max"][i]), "lo": round(d["temperature_2m_min"][i]),
-                         "text": "Rain chance %s%%" % d["precipitation_probability_max"][i]})
-        source = "Forecast: Open-Meteo (MetService unavailable)"
+                         "text": "降雨概率 %s%%" % d["precipitation_probability_max"][i]})
+        source = "预报：Open-Meteo（MetService 暂不可用）"
     if not days:
         raise SystemExit("No data from any source")
 
@@ -113,23 +128,26 @@ def main():
     for d in days[:5]:
         rows += ('<td class="day"><div class="dn">%s</div><div class="ic">%s</div>'
                  '<div class="hi">%s&deg;</div><div class="lo">%s&deg;</div><div class="w">%s</div></td>'
-                 % (d["name"], emoji(d["word"]), d["hi"], d["lo"], d["word"]))
-    today_text = days[0]["text"]
+                 % (d["name"], emoji(d["word"]), d["hi"], d["lo"], zh(d["word"])))
+    d0 = days[0]
+    today_text = "今天：%s，最高 %s°，最低 %s°" % (zh(d0["word"]), d0["hi"], d0["lo"])
+    if source.startswith("预报：Open"):
+        today_text += "，" + d0["text"]
     now_block = ""
     if cur:
         now_block = ('<div class="big">%s&deg;</div><div class="nw">%s %s</div>'
-                     '<div class="sm">Feels like %s&deg; &middot; Wind %s km/h &middot; Humidity %s%%</div>'
-                     % (cur["temp"], emoji(cur["word"]), cur["word"], cur["feels"], cur["wind"], cur["hum"]))
+                     '<div class="sm">体感 %s&deg; &middot; 风速 %s 公里/小时 &middot; 湿度 %s%%</div>'
+                     % (cur["temp"], emoji(cur["word"]), zh(cur["word"]), cur["feels"], cur["wind"], cur["hum"]))
 
     html = """<!DOCTYPE html>
-<html><head><meta charset="utf-8">
+<html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black">
 <meta http-equiv="refresh" content="300">
-<title>%(city)s weather</title>
+<title>%(city)s天气</title>
 <style>
-body{margin:0;padding:20px;background:#0b1620;color:#fff;font-family:-apple-system,Helvetica,Arial,sans-serif;text-align:center}
+body{margin:0;padding:20px;background:#0b1620;color:#fff;font-family:-apple-system,"PingFang SC","Heiti SC",Helvetica,Arial,sans-serif;text-align:center}
 h1{margin:0;font-size:28px;font-weight:300;color:#8fb3cc}
 #clock{font-size:64px;font-weight:200;margin:4px 0}
 .big{font-size:120px;font-weight:200;line-height:1.1}
@@ -146,14 +164,14 @@ td.day{background:#16283a;border-radius:12px;padding:14px 4px;vertical-align:top
 <table><tr>%(rows)s</tr></table>
 <div class="txt">%(text)s</div>
 %(radar)s
-<div class="src">%(src)s &middot; updated %(upd)s</div>
+<div class="src">%(src)s &middot; 更新于 %(upd)s</div>
 <script>
 function t(){var d=new Date(),h=d.getHours(),m=d.getMinutes();
 document.getElementById("clock").innerHTML=(h<10?"0":"")+h+":"+(m<10?"0":"")+m;}
 t();setInterval(t,10000);
 </script>
 </body></html>""" % {"city": CITY, "now": now_block, "rows": rows, "text": today_text,
-                     "radar": radar, "src": source, "upd": now.strftime("%a %H:%M")}
+                     "radar": radar, "src": source, "upd": WEEK[now.weekday()] + now.strftime(" %H:%M")}
     with open(OUT + "/index.html", "w", encoding="utf-8") as f:
         f.write(html)
     print("Built page using:", source)
